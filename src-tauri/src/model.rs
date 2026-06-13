@@ -1,0 +1,164 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum MouseButton {
+    Left,
+    Right,
+}
+
+/// Nombre de répétitions d'une étape : N fois ou jusqu'à désactivation.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "mode", content = "value", rename_all = "lowercase")]
+pub enum Repeat {
+    Times(u32),
+    Infinite,
+}
+
+/// Durée d'un maintien de touche : X ms ou jusqu'à désactivation.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "mode", content = "value", rename_all = "lowercase")]
+pub enum Hold {
+    Ms(u64),
+    Infinite,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Step {
+    MouseClick {
+        button: MouseButton,
+        x: i32,
+        y: i32,
+        repeat: Repeat,
+        interval_ms: u64,
+    },
+    KeyTap {
+        key: String,
+        repeat: Repeat,
+        interval_ms: u64,
+    },
+    KeyHold {
+        key: String,
+        duration: Hold,
+    },
+    Wait {
+        duration_ms: u64,
+    },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Action {
+    pub id: String,
+    pub name: String,
+    /// Raccourci global dédié, format "Ctrl+F7" (codes clavier W3C), optionnel.
+    pub hotkey: Option<String>,
+    /// Répéter toute la séquence jusqu'à désactivation.
+    pub loop_sequence: bool,
+    pub steps: Vec<Step>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Settings {
+    /// Raccourci qui active/désactive l'action sélectionnée dans l'UI.
+    pub master_hotkey: String,
+    /// Raccourci qui stoppe tout immédiatement.
+    pub panic_hotkey: String,
+    /// Touche utilisée pour capturer une position à l'écran.
+    pub capture_key: String,
+    /// Bip sonore à l'activation/désactivation.
+    pub beep: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Config {
+    pub actions: Vec<Action>,
+    pub settings: Settings,
+    pub selected_action_id: Option<String>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        let peche = Action {
+            id: "example-peche".into(),
+            name: "Pêche".into(),
+            hotkey: None,
+            loop_sequence: false,
+            steps: vec![
+                Step::MouseClick {
+                    button: MouseButton::Left,
+                    x: 960,
+                    y: 540,
+                    repeat: Repeat::Times(1),
+                    interval_ms: 500,
+                },
+                Step::KeyHold {
+                    key: "PageDown".into(),
+                    duration: Hold::Infinite,
+                },
+            ],
+        };
+        let minerai = Action {
+            id: "example-minerai".into(),
+            name: "Déchargement minerai".into(),
+            hotkey: None,
+            loop_sequence: false,
+            steps: vec![Step::MouseClick {
+                button: MouseButton::Right,
+                x: 960,
+                y: 540,
+                repeat: Repeat::Infinite,
+                interval_ms: 1500,
+            }],
+        };
+        Config {
+            selected_action_id: Some(peche.id.clone()),
+            actions: vec![peche, minerai],
+            settings: Settings {
+                master_hotkey: "F6".into(),
+                // Pas F12 : capture d'écran Steam par défaut.
+                panic_hotkey: "F11".into(),
+                capture_key: "F9".into(),
+                beep: true,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn step_serialization_roundtrip() {
+        let steps = vec![
+            Step::MouseClick {
+                button: MouseButton::Right,
+                x: 100,
+                y: 200,
+                repeat: Repeat::Infinite,
+                interval_ms: 1500,
+            },
+            Step::KeyTap {
+                key: "PageDown".into(),
+                repeat: Repeat::Times(10),
+                interval_ms: 100,
+            },
+            Step::KeyHold {
+                key: "PageDown".into(),
+                duration: Hold::Ms(30000),
+            },
+            Step::Wait { duration_ms: 2000 },
+        ];
+        let json = serde_json::to_string(&steps).unwrap();
+        let back: Vec<Step> = serde_json::from_str(&json).unwrap();
+        assert_eq!(steps, back);
+    }
+
+    #[test]
+    fn default_config_has_examples() {
+        let config = Config::default();
+        assert_eq!(config.actions.len(), 2);
+        assert!(config.selected_action_id.is_some());
+    }
+}
