@@ -15,7 +15,7 @@ use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VK_CONTROL, VK_MENU, VK_SHIFT,
+    VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_RCONTROL, VK_RMENU, VK_RSHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetMessageW, SetWindowsHookExW, HC_ACTION, KBDLLHOOKSTRUCT, MSG,
@@ -84,16 +84,24 @@ fn parse_binding(id: &str, hotkey: &str) -> Result<Binding, String> {
     })
 }
 
-fn modifier_down(vk: u16) -> bool {
-    (unsafe { GetAsyncKeyState(vk as i32) } as u16) & 0x8000 != 0
+/// Modificateur physiquement enfoncé, d'après les touches vues par le hook.
+/// On n'utilise PAS GetAsyncKeyState : il reflète aussi les touches injectées
+/// par nos macros (ex. Maj maintenue par un combo), ce qui masquait F6/F11
+/// pendant un maintien. `down` ne contient que les frappes physiques, les
+/// entrées marquées INJECTION_MARKER n'y entrent jamais. `ignore_vk` exclut
+/// la touche de l'événement lui-même (cas d'un raccourci sur Maj/Ctrl/Alt).
+fn physical_modifier(down: &HashSet<u32>, left: u16, right: u16, ignore_vk: u32) -> bool {
+    [left as u32, right as u32]
+        .into_iter()
+        .any(|vk| vk != ignore_vk && down.contains(&vk))
 }
 
 /// Cherche un raccourci correspondant à la touche, avec l'état exact des
-/// modificateurs au moment de la frappe.
-fn find_match(bindings: &[Binding], vk: u32) -> Option<String> {
-    let ctrl = modifier_down(VK_CONTROL.0);
-    let shift = modifier_down(VK_SHIFT.0);
-    let alt = modifier_down(VK_MENU.0);
+/// modificateurs physiques au moment de la frappe.
+fn find_match(bindings: &[Binding], down: &HashSet<u32>, vk: u32) -> Option<String> {
+    let ctrl = physical_modifier(down, VK_LCONTROL.0, VK_RCONTROL.0, vk);
+    let shift = physical_modifier(down, VK_LSHIFT.0, VK_RSHIFT.0, vk);
+    let alt = physical_modifier(down, VK_LMENU.0, VK_RMENU.0, vk);
     bindings
         .iter()
         .find(|b| b.vk == vk && b.ctrl == ctrl && b.shift == shift && b.alt == alt)
@@ -112,7 +120,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                 let mut state = shared().lock().unwrap();
                 if is_down {
                     let repeat = !state.down.insert(kb.vkCode);
-                    if let Some(id) = find_match(&state.bindings, kb.vkCode) {
+                    if let Some(id) = find_match(&state.bindings, &state.down, kb.vkCode) {
                         // La répétition automatique (touche maintenue) ne
                         // re-déclenche pas, mais reste bloquée.
                         if !repeat {
@@ -125,7 +133,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                 } else {
                     state.down.remove(&kb.vkCode);
                     // Bloque aussi le relâchement d'une touche de raccourci.
-                    if find_match(&state.bindings, kb.vkCode).is_some() {
+                    if find_match(&state.bindings, &state.down, kb.vkCode).is_some() {
                         return LRESULT(1);
                     }
                 }
@@ -278,5 +286,47 @@ mod tests {
     fn parse_rejects_unknown() {
         assert!(parse_binding("x", "Banana").is_err());
         assert!(parse_binding("x", "Ctrl+").is_err());
+    }
+
+    fn set(vks: &[u32]) -> HashSet<u32> {
+        vks.iter().copied().collect()
+    }
+
+    const VK_F6: u32 = 0x75;
+
+    #[test]
+    fn injected_modifiers_do_not_mask_hotkeys() {
+        // Une Maj injectée par une macro (maintien combiné) n'apparaît pas
+        // dans `down` : F6 sans modificateur doit toujours correspondre.
+        let bindings = vec![parse_binding("master", "F6").unwrap()];
+        let down = set(&[VK_F6]);
+        assert_eq!(find_match(&bindings, &down, VK_F6), Some("master".into()));
+    }
+
+    #[test]
+    fn physical_shift_changes_the_match() {
+        let bindings = vec![
+            parse_binding("plain", "F6").unwrap(),
+            parse_binding("shifted", "Shift+F6").unwrap(),
+        ];
+        let shift_held = set(&[VK_LSHIFT.0 as u32, VK_F6]);
+        assert_eq!(
+            find_match(&bindings, &shift_held, VK_F6),
+            Some("shifted".into())
+        );
+        let no_shift = set(&[VK_F6]);
+        assert_eq!(find_match(&bindings, &no_shift, VK_F6), Some("plain".into()));
+    }
+
+    #[test]
+    fn modifier_key_as_hotkey_matches_itself() {
+        // Un raccourci posé sur Maj gauche elle-même : son propre appui ne
+        // doit pas compter comme modificateur actif.
+        let bindings = vec![parse_binding("capture", "ShiftLeft").unwrap()];
+        let down = set(&[VK_LSHIFT.0 as u32]);
+        assert_eq!(
+            find_match(&bindings, &down, VK_LSHIFT.0 as u32),
+            Some("capture".into())
+        );
     }
 }
