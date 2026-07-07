@@ -137,6 +137,22 @@ function renderFields(
             onChange={(key) => onChange({ ...step, key })}
           />
           <label>
+            Touche secondaire
+            <select
+              value={step.key2 ?? ""}
+              onChange={(e) =>
+                onChange({ ...step, key2: e.target.value || null })
+              }
+            >
+              <option value="">— Aucune —</option>
+              {KEYS.map((k) => (
+                <option key={k.code} value={k.code}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             Durée
             <span className="inline-group">
               <select

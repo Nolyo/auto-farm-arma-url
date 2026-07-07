@@ -30,6 +30,7 @@ const NEW_STEPS: Record<Step["type"], () => Step> = {
   key_hold: () => ({
     type: "key_hold",
     key: "PageDown",
+    key2: null,
     duration: { mode: "infinite" },
   }),
   wait: () => ({ type: "wait", duration_ms: 1000 }),

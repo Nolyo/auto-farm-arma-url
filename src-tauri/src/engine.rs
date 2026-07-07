@@ -110,9 +110,21 @@ fn run_step(app: &AppHandle, step: &Step, cancel: &AtomicBool) -> bool {
         } => repeat_with_interval(*repeat, *interval_ms, cancel, || input::key_tap(key))
             .unwrap_or_else(|e| fail(app, e)),
 
-        Step::KeyHold { key, duration } => {
+        Step::KeyHold {
+            key,
+            key2,
+            duration,
+        } => {
             if let Err(e) = input::key_down(key) {
                 return fail(app, e);
+            }
+            if let Some(key2) = key2 {
+                // Léger décalage entre les deux appuis, comme un appui humain.
+                thread::sleep(Duration::from_millis(15));
+                if let Err(e) = input::key_down(key2) {
+                    let _ = input::key_up(key);
+                    return fail(app, e);
+                }
             }
             let finished = match duration {
                 Hold::Ms(ms) => sleep_cancellable(*ms, cancel),
@@ -123,8 +135,11 @@ fn run_step(app: &AppHandle, step: &Step, cancel: &AtomicBool) -> bool {
                     false
                 }
             };
-            // Toujours relâcher la touche, même en cas d'annulation,
-            // sinon elle reste coincée enfoncée.
+            // Toujours relâcher les touches, même en cas d'annulation,
+            // sinon elles restent coincées enfoncées.
+            if let Some(key2) = key2 {
+                let _ = input::key_up(key2);
+            }
             let _ = input::key_up(key);
             finished
         }

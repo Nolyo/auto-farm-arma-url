@@ -40,6 +40,9 @@ pub enum Step {
     },
     KeyHold {
         key: String,
+        /// Touche secondaire maintenue en même temps (ex: Maj pour sprinter).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key2: Option<String>,
         duration: Hold,
     },
     Wait {
@@ -94,6 +97,7 @@ impl Default for Config {
                 },
                 Step::KeyHold {
                     key: "PageDown".into(),
+                    key2: None,
                     duration: Hold::Infinite,
                 },
             ],
@@ -146,6 +150,7 @@ mod tests {
             },
             Step::KeyHold {
                 key: "PageDown".into(),
+                key2: Some("ShiftLeft".into()),
                 duration: Hold::Ms(30000),
             },
             Step::Wait { duration_ms: 2000 },
@@ -153,6 +158,25 @@ mod tests {
         let json = serde_json::to_string(&steps).unwrap();
         let back: Vec<Step> = serde_json::from_str(&json).unwrap();
         assert_eq!(steps, back);
+    }
+
+    #[test]
+    fn key_hold_without_key2_still_deserializes() {
+        // Ancien format, sans champ key2 : compat avec les configs sauvegardées.
+        let json = r#"{"type":"key_hold","key":"KeyZ","duration":{"mode":"infinite"}}"#;
+        let step: Step = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            step,
+            Step::KeyHold {
+                key: "KeyZ".into(),
+                key2: None,
+                duration: Hold::Infinite,
+            }
+        );
+        // key2 explicitement null (envoyé par le frontend) : idem.
+        let json = r#"{"type":"key_hold","key":"KeyZ","key2":null,"duration":{"mode":"infinite"}}"#;
+        let step: Step = serde_json::from_str(json).unwrap();
+        assert!(matches!(step, Step::KeyHold { key2: None, .. }));
     }
 
     #[test]

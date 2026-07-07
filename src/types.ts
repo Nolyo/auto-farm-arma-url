@@ -17,7 +17,7 @@ export type Step =
       interval_ms: number;
     }
   | { type: "key_tap"; key: string; repeat: Repeat; interval_ms: number }
-  | { type: "key_hold"; key: string; duration: Hold }
+  | { type: "key_hold"; key: string; key2?: string | null; duration: Hold }
   | { type: "wait"; duration_ms: number };
 
 export type StepType = Step["type"];
