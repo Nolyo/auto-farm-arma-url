@@ -185,9 +185,11 @@ pub fn cursor_pos() -> (i32, i32) {
 }
 
 pub fn beep(start: bool) {
-    let freq = if start { 880 } else { 440 };
+    // Win32 Beep n'a pas de réglage de volume : on adoucit en baissant la
+    // fréquence (moins perçant) et en raccourcissant la durée.
+    let freq = if start { 523 } else { 392 };
     unsafe {
-        let _ = Beep(freq, 120);
+        let _ = Beep(freq, 70);
     }
 }
 
