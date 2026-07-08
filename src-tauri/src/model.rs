@@ -61,6 +61,25 @@ pub struct Action {
     pub steps: Vec<Step>,
 }
 
+/// Réglages de l'indicateur visuel d'exécution (fenêtre overlay).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct IndicatorSettings {
+    pub enabled: bool,
+    /// Coin haut-gauche de l'overlay (coordonnées écran virtuel, multi-écrans).
+    pub x: i32,
+    pub y: i32,
+}
+
+impl Default for IndicatorSettings {
+    fn default() -> Self {
+        IndicatorSettings {
+            enabled: false,
+            x: 40,
+            y: 40,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Settings {
     /// Raccourci qui active/désactive l'action sélectionnée dans l'UI.
@@ -71,6 +90,10 @@ pub struct Settings {
     pub capture_key: String,
     /// Bip sonore à l'activation/désactivation.
     pub beep: bool,
+    /// Indicateur visuel : default obligatoire, store::load remplace toute
+    /// config illisible par les valeurs d'usine (perte des actions sinon).
+    #[serde(default)]
+    pub indicator: IndicatorSettings,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -124,6 +147,7 @@ impl Default for Config {
                 panic_hotkey: "F11".into(),
                 capture_key: "F9".into(),
                 beep: true,
+                indicator: IndicatorSettings::default(),
             },
         }
     }
@@ -158,6 +182,16 @@ mod tests {
         let json = serde_json::to_string(&steps).unwrap();
         let back: Vec<Step> = serde_json::from_str(&json).unwrap();
         assert_eq!(steps, back);
+    }
+
+    #[test]
+    fn settings_without_indicator_still_deserialize() {
+        // Ancien format, sans bloc indicator : compat avec les configs
+        // sauvegardées (sinon store::load repartirait des valeurs d'usine).
+        let json = r#"{"master_hotkey":"F6","panic_hotkey":"F11","capture_key":"F9","beep":true}"#;
+        let settings: Settings = serde_json::from_str(json).unwrap();
+        assert_eq!(settings.indicator, IndicatorSettings::default());
+        assert!(!settings.indicator.enabled);
     }
 
     #[test]

@@ -30,11 +30,18 @@ export interface Action {
   steps: Step[];
 }
 
+export interface IndicatorSettings {
+  enabled: boolean;
+  x: number;
+  y: number;
+}
+
 export interface Settings {
   master_hotkey: string;
   panic_hotkey: string;
   capture_key: string;
   beep: boolean;
+  indicator: IndicatorSettings;
 }
 
 export interface Config {

@@ -4,6 +4,7 @@ import type { Action, Config, Settings } from "./types";
 import { ActionList } from "./components/ActionList";
 import { ActionEditor } from "./components/ActionEditor";
 import { HotkeyInput } from "./components/HotkeyInput";
+import { PositionPicker } from "./components/PositionPicker";
 import { prettyHotkey } from "./keys";
 import "./App.css";
 
@@ -69,6 +70,21 @@ export default function App() {
   const removeAction = useCallback(
     (id: string) => {
       api.deleteAction(id).then(setConfig).catch((e) => showToast(`⚠ ${e}`));
+    },
+    [showToast],
+  );
+
+  const duplicateAction = useCallback(
+    (source: Action) => {
+      const action: Action = {
+        ...source,
+        id: crypto.randomUUID(),
+        name: `${source.name} (copie)`,
+        // Pas de copie du raccourci : deux actions sur la même touche.
+        hotkey: null,
+        steps: structuredClone(source.steps),
+      };
+      api.saveAction(action).then(setConfig).catch((e) => showToast(`⚠ ${e}`));
     },
     [showToast],
   );
@@ -154,6 +170,42 @@ export default function App() {
               />
               Bip à l'activation/désactivation
             </label>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={settings.indicator.enabled}
+                onChange={(e) =>
+                  updateSettings({
+                    ...settings,
+                    indicator: {
+                      ...settings.indicator,
+                      enabled: e.target.checked,
+                    },
+                  })
+                }
+              />
+              Indicateur visuel à l'écran
+            </label>
+            {settings.indicator.enabled && (
+              <label>
+                Position de l'indicateur
+                <PositionPicker
+                  x={settings.indicator.x}
+                  y={settings.indicator.y}
+                  captureKey={settings.capture_key}
+                  onCaptured={(x, y) =>
+                    updateSettings({
+                      ...settings,
+                      indicator: { ...settings.indicator, x, y },
+                    })
+                  }
+                />
+              </label>
+            )}
+            <p className="hint">
+              Pastille toujours affichée : verte quand une macro tourne. Jeu en
+              fenêtré ou plein écran fenêtré (pas de plein écran exclusif).
+            </p>
           </section>
         </aside>
 
@@ -166,6 +218,7 @@ export default function App() {
               captureKey={settings.capture_key}
               onChange={updateAction}
               onDelete={() => removeAction(selected.id)}
+              onDuplicate={() => duplicateAction(selected)}
               onToggle={() => api.toggleAction(selected.id)}
             />
           ) : (

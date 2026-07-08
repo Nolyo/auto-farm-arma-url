@@ -9,6 +9,7 @@ interface Props {
   captureKey: string;
   onChange: (action: Action) => void;
   onDelete: () => void;
+  onDuplicate: () => void;
   onToggle: () => void;
 }
 
@@ -42,6 +43,7 @@ export function ActionEditor({
   captureKey,
   onChange,
   onDelete,
+  onDuplicate,
   onToggle,
 }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -143,6 +145,9 @@ export function ActionEditor({
       </div>
 
       <div className="editor-footer">
+        <button type="button" className="ghost" onClick={onDuplicate}>
+          ⧉ Dupliquer cette action
+        </button>
         {confirmDelete ? (
           <span className="inline-group">
             <span>Supprimer « {action.name} » ?</span>

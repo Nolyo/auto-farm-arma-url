@@ -1,5 +1,6 @@
 mod engine;
 mod hotkeys;
+mod indicator;
 mod input;
 mod model;
 mod store;
@@ -59,6 +60,7 @@ fn persist_and_sync(app: &AppHandle, state: &State<AppState>) -> Result<Config, 
     let cfg = state.config.lock().unwrap().clone();
     store::save(app, &cfg)?;
     hotkeys::sync(app);
+    indicator::sync(app);
     Ok(cfg)
 }
 
@@ -162,7 +164,24 @@ pub fn run() {
             let _ = store::save(app.handle(), &config);
             hotkeys::init(app.handle());
             hotkeys::sync(app.handle());
+            indicator::init(app.handle());
+            indicator::sync(app.handle());
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // La fenêtre overlay (indicateur) vit en permanence et, sans ceci,
+            // maintiendrait l'application en vie après fermeture de la fenêtre
+            // principale (processus fantôme : pastille et raccourcis actifs).
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { .. } = event {
+                    let app = window.app_handle();
+                    stop_everything(app);
+                    // Laisse le moteur relâcher ses touches maintenues
+                    // (sa boucle d'annulation tourne toutes les 25 ms).
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    app.exit(0);
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_config,
